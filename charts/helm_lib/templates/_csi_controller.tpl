@@ -12,7 +12,12 @@
     {{- if $sfRegistryHost }}
     {{- $registryBase = join "/" (list $sfRegistryHost "modules" "storage-foundation" ) }}
     {{- else }}
+    {{- $sfSourceRepo := include "helm_lib_internal_csi_storage_foundation_source_repo" $context }}
+    {{- if $sfSourceRepo }}
+    {{- $registryBase = join "/" (list $sfSourceRepo "storage-foundation" ) }}
+    {{- else }}
     {{- $registryBase = join "/" (list $registryBase "modules" "storage-foundation" ) }}
+    {{- end }}
     {{- end }}
     {{- $storageFoundationDigests := index $context.Values.global.modulesImages.digests "storageFoundation" | default dict }}
     {{- $currentMinor := int $kubernetesSemVer.Minor }}
@@ -39,6 +44,17 @@
   {{- end }}
   {{- if $imageDigest }}
     {{- printf "%s@%s" $registryBase $imageDigest }}
+  {{- end }}
+{{- end }}
+
+{{- /* Resolve the repository of the ModuleSource storage-foundation was downloaded from. */ -}}
+{{- /* Returns the repository without a trailing slash, empty when the cluster cannot be read or the module has no downloaded source. */ -}}
+{{- define "helm_lib_internal_csi_storage_foundation_source_repo" }}
+  {{- $module := lookup "deckhouse.io/v1alpha1" "Module" "" "storage-foundation" | default dict }}
+  {{- $sourceName := dig "properties" "source" "" $module }}
+  {{- if and $sourceName (ne $sourceName "Embedded") }}
+    {{- $source := lookup "deckhouse.io/v1alpha1" "ModuleSource" "" $sourceName | default dict }}
+    {{- dig "spec" "registry" "repo" "" $source | trimSuffix "/" }}
   {{- end }}
 {{- end }}
 

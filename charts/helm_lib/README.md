@@ -46,6 +46,7 @@
 | [helm_lib_cluster_prefix](#helm_lib_cluster_prefix) |
 | **Csi Controller** |
 | [helm_lib_csi_image_with_common_fallback](#helm_lib_csi_image_with_common_fallback) |
+| [helm_lib_internal_csi_storage_foundation_source_repo](#helm_lib_internal_csi_storage_foundation_source_repo) |
 | **Csi Node** |
 | [helm_lib_csi_node_manifests](#helm_lib_csi_node_manifests) |
 | **Csi Security Policy Exception** |
@@ -717,6 +718,13 @@ list:
 -  Template context with .Values, .Chart, etc 
 -  Container raw name 
 -  Kubernetes semantic version 
+
+
+### helm_lib_internal_csi_storage_foundation_source_repo
+
+ Resolve the repository of the ModuleSource storage-foundation was downloaded from. 
+ Returns the repository without a trailing slash, empty when the cluster cannot be read or the module has no downloaded source. 
+
 
 ## Csi Node
 

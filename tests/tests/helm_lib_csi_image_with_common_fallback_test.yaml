@@ -230,3 +230,244 @@ tests:
           path: "storageFoundationCustomRegistry"
           value: "registry.example.com/deckhouse/modules/storage-foundation@sha256:sf-provisioner-125"
 
+  - it: should keep the platform path when storage-foundation comes from the platform ModuleSource
+    documentIndex: 12
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner-125"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner-125"
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse
+          spec:
+            registry:
+              repo: registry.deckhouse.ru/deckhouse/ee/modules
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+    asserts:
+      - equal:
+          path: "storageFoundationSameSource"
+          value: "registry.deckhouse.ru/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner-125"
+
+  - it: should take the repository of the ModuleSource storage-foundation comes from
+    documentIndex: 13
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner-125"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner-125"
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse
+          spec:
+            registry:
+              repo: registry.deckhouse.ru/deckhouse/ee/modules
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules/
+    asserts:
+      - equal:
+          path: "storageFoundationOtherSource"
+          value: "dev-registry.deckhouse.io/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner-125"
+
+  - it: should use common images and ignore the storage-foundation source when storage-foundation is disabled
+    documentIndex: 14
+    set:
+      global:
+        enabledModules:
+          - csi-ceph
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner-125"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner-125"
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+    asserts:
+      - equal:
+          path: "storageFoundationDisabledIgnoresSource"
+          value: "registry.deckhouse.ru/deckhouse/ee@sha256:common-provisioner-125"
+
+  - it: should fall back to the platform path when the ModuleSource of storage-foundation is missing
+    documentIndex: 15
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner-125"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner-125"
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+    asserts:
+      - equal:
+          path: "storageFoundationSourceNotFound"
+          value: "registry.deckhouse.ru/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner-125"
+
+  - it: should fall back to the platform path when storage-foundation is embedded
+    documentIndex: 16
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner-125"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner-125"
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: Embedded
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: Embedded
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+    asserts:
+      - equal:
+          path: "storageFoundationEmbeddedSource"
+          value: "registry.deckhouse.ru/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner-125"
