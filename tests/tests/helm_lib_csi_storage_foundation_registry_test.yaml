@@ -1,0 +1,519 @@
+suite: storage-foundation registry of the CSI controller and node
+templates:
+  - helm_lib_csi_controller_value.yaml
+  - helm_lib_csi_node_value.yaml
+tests:
+  - it: should render a pull secret from the ModuleSource of storage-foundation and add it to the CSI pods
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner"
+              csiExternalAttacherForK8SGE125: "sha256:sf-attacher"
+              csiExternalResizerForK8SGE125: "sha256:sf-resizer"
+              csiExternalSnapshotterForK8SGE125: "sha256:sf-snapshotter"
+              csiLivenessprobeForK8SGE125: "sha256:sf-livenessprobe"
+              csiNodeDriverRegistrarForK8SGE125: "sha256:sf-registrar"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner"
+              csiExternalAttacher125: "sha256:common-attacher"
+              csiExternalResizer125: "sha256:common-resizer"
+              csiExternalSnapshotter125: "sha256:common-snapshotter"
+              csiLivenessprobe125: "sha256:common-livenessprobe"
+              csiNodeDriverRegistrar125: "sha256:common-registrar"
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        forceCsiNodeAndStaticNodesDepoloy: true
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+              dockerCfg: "eyJhdXRocyI6eyJkZXYtcmVnaXN0cnkuZGVja2hvdXNlLmlvIjp7ImF1dGgiOiJkWE5sY2pwd1lYTnoifX19"
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: d8-test-module
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: metadata.name
+          value: csi-controller-storage-foundation-registry
+      - equal:
+          path: metadata.namespace
+          value: d8-test-module
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: metadata.name
+          value: csi-node-storage-foundation-registry
+      - equal:
+          path: type
+          value: kubernetes.io/dockerconfigjson
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: data[".dockerconfigjson"]
+          value: "eyJhdXRocyI6eyJkZXYtcmVnaXN0cnkuZGVja2hvdXNlLmlvIjp7ImF1dGgiOiJkWE5sY2pwd1lYTnoifX19"
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: metadata.labels
+          value:
+            heritage: deckhouse
+            module: test-module
+            app: csi-node
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: Secret
+      - notExists:
+          path: metadata.annotations
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+            - name: csi-controller-storage-foundation-registry
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+            - name: csi-node-storage-foundation-registry
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: dev-registry.deckhouse.io/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: dev-registry.deckhouse.io/deckhouse/ee/modules/storage-foundation@sha256:sf-registrar
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+
+  - it: should not render a pull secret when the ModuleSource of storage-foundation has no dockerCfg
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner"
+              csiExternalAttacherForK8SGE125: "sha256:sf-attacher"
+              csiExternalResizerForK8SGE125: "sha256:sf-resizer"
+              csiExternalSnapshotterForK8SGE125: "sha256:sf-snapshotter"
+              csiLivenessprobeForK8SGE125: "sha256:sf-livenessprobe"
+              csiNodeDriverRegistrarForK8SGE125: "sha256:sf-registrar"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner"
+              csiExternalAttacher125: "sha256:common-attacher"
+              csiExternalResizer125: "sha256:common-resizer"
+              csiExternalSnapshotter125: "sha256:common-snapshotter"
+              csiLivenessprobe125: "sha256:common-livenessprobe"
+              csiNodeDriverRegistrar125: "sha256:common-registrar"
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        forceCsiNodeAndStaticNodesDepoloy: true
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_controller_value.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_node_value.yaml
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: dev-registry.deckhouse.io/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: should not render a pull secret when storage-foundation comes from the platform ModuleSource
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner"
+              csiExternalAttacherForK8SGE125: "sha256:sf-attacher"
+              csiExternalResizerForK8SGE125: "sha256:sf-resizer"
+              csiExternalSnapshotterForK8SGE125: "sha256:sf-snapshotter"
+              csiLivenessprobeForK8SGE125: "sha256:sf-livenessprobe"
+              csiNodeDriverRegistrarForK8SGE125: "sha256:sf-registrar"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner"
+              csiExternalAttacher125: "sha256:common-attacher"
+              csiExternalResizer125: "sha256:common-resizer"
+              csiExternalSnapshotter125: "sha256:common-snapshotter"
+              csiLivenessprobe125: "sha256:common-livenessprobe"
+              csiNodeDriverRegistrar125: "sha256:common-registrar"
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        forceCsiNodeAndStaticNodesDepoloy: true
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse
+          spec:
+            registry:
+              repo: registry.deckhouse.ru/deckhouse/ee/modules
+              dockerCfg: "eyJhdXRocyI6eyJyZWdpc3RyeS5kZWNraG91c2UucnUiOnsiYXV0aCI6ImNHeGhkR1p2Y20wNmNHRnpjdz09In19fQ=="
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_controller_value.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_node_value.yaml
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.deckhouse.ru/deckhouse/ee/modules/storage-foundation@sha256:sf-provisioner
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: should not render a pull secret when storage-foundation is disabled
+    set:
+      global:
+        enabledModules:
+          - csi-ceph
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner"
+              csiExternalAttacherForK8SGE125: "sha256:sf-attacher"
+              csiExternalResizerForK8SGE125: "sha256:sf-resizer"
+              csiExternalSnapshotterForK8SGE125: "sha256:sf-snapshotter"
+              csiLivenessprobeForK8SGE125: "sha256:sf-livenessprobe"
+              csiNodeDriverRegistrarForK8SGE125: "sha256:sf-registrar"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner"
+              csiExternalAttacher125: "sha256:common-attacher"
+              csiExternalResizer125: "sha256:common-resizer"
+              csiExternalSnapshotter125: "sha256:common-snapshotter"
+              csiLivenessprobe125: "sha256:common-livenessprobe"
+              csiNodeDriverRegistrar125: "sha256:common-registrar"
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        forceCsiNodeAndStaticNodesDepoloy: true
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+              dockerCfg: "eyJhdXRocyI6eyJkZXYtcmVnaXN0cnkuZGVja2hvdXNlLmlvIjp7ImF1dGgiOiJkWE5sY2pwd1lYTnoifX19"
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_controller_value.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_node_value.yaml
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.deckhouse.ru/deckhouse/ee@sha256:common-registrar
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+
+  - it: should not render a pull secret when the dockerCfg of the ModuleSource holds no auths
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "registry.deckhouse.ru/deckhouse/ee"
+          digests:
+            storageFoundation:
+              csiExternalProvisionerForK8SGE125: "sha256:sf-provisioner"
+              csiExternalAttacherForK8SGE125: "sha256:sf-attacher"
+              csiExternalResizerForK8SGE125: "sha256:sf-resizer"
+              csiExternalSnapshotterForK8SGE125: "sha256:sf-snapshotter"
+              csiLivenessprobeForK8SGE125: "sha256:sf-livenessprobe"
+              csiNodeDriverRegistrarForK8SGE125: "sha256:sf-registrar"
+            common:
+              csiExternalProvisioner125: "sha256:common-provisioner"
+              csiExternalAttacher125: "sha256:common-attacher"
+              csiExternalResizer125: "sha256:common-resizer"
+              csiExternalSnapshotter125: "sha256:common-snapshotter"
+              csiLivenessprobe125: "sha256:common-livenessprobe"
+              csiNodeDriverRegistrar125: "sha256:common-registrar"
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        forceCsiNodeAndStaticNodesDepoloy: true
+    kubernetesProvider:
+      scheme:
+        "deckhouse.io/v1alpha1/Module":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modules"
+          namespaced: false
+        "deckhouse.io/v1alpha1/ModuleSource":
+          gvr:
+            group: "deckhouse.io"
+            version: "v1alpha1"
+            resource: "modulesources"
+          namespaced: false
+      objects:
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: Module
+          metadata:
+            name: storage-foundation
+          properties:
+            source: deckhouse-dev
+        - apiVersion: deckhouse.io/v1alpha1
+          kind: ModuleSource
+          metadata:
+            name: deckhouse-dev
+          spec:
+            registry:
+              repo: dev-registry.deckhouse.io/deckhouse/ee/modules
+              dockerCfg: "bm90LWpzb24="
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+        template: helm_lib_csi_controller_value.yaml
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_controller_value.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: deckhouse-registry
+        template: helm_lib_csi_node_value.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet

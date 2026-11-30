@@ -12,7 +12,7 @@
     {{- if $sfRegistryHost }}
     {{- $registryBase = join "/" (list $sfRegistryHost "modules" "storage-foundation" ) }}
     {{- else }}
-    {{- $sfSourceRepo := include "helm_lib_internal_csi_storage_foundation_source_repo" $context }}
+    {{- $sfSourceRepo := (include "helm_lib_internal_csi_storage_foundation_source" $context | fromJson).repo | default "" }}
     {{- if $sfSourceRepo }}
     {{- $registryBase = join "/" (list $sfSourceRepo "storage-foundation" ) }}
     {{- else }}
@@ -47,15 +47,56 @@
   {{- end }}
 {{- end }}
 
-{{- /* Resolve the repository of the ModuleSource storage-foundation was downloaded from. */ -}}
-{{- /* Returns the repository without a trailing slash, empty when the cluster cannot be read or the module has no downloaded source. */ -}}
-{{- define "helm_lib_internal_csi_storage_foundation_source_repo" }}
+{{- /* Resolve the registry of the ModuleSource storage-foundation was downloaded from. */ -}}
+{{- /* Returns JSON with the repository (no trailing slash) and the dockerCfg of the ModuleSource, an empty object when the cluster cannot be read or the module has no downloaded source. */ -}}
+{{- define "helm_lib_internal_csi_storage_foundation_source" }}
+  {{- $result := dict }}
   {{- $module := lookup "deckhouse.io/v1alpha1" "Module" "" "storage-foundation" | default dict }}
   {{- $sourceName := dig "properties" "source" "" $module }}
   {{- if and $sourceName (ne $sourceName "Embedded") }}
     {{- $source := lookup "deckhouse.io/v1alpha1" "ModuleSource" "" $sourceName | default dict }}
-    {{- dig "spec" "registry" "repo" "" $source | trimSuffix "/" }}
+    {{- $repo := dig "spec" "registry" "repo" "" $source | trimSuffix "/" }}
+    {{- if $repo }}
+      {{- $_ := set $result "repo" $repo }}
+      {{- $_ := set $result "dockerCfg" (dig "spec" "registry" "dockerCfg" "" $source) }}
+    {{- end }}
   {{- end }}
+  {{- $result | toJson }}
+{{- end }}
+
+{{- /* Resolve the credentials the CSI pods need for the storage-foundation images on top of deckhouse-registry. */ -}}
+{{- /* Returns the dockerCfg of the storage-foundation ModuleSource when its repository is not the platform one and the dockerCfg holds auths, empty otherwise. */ -}}
+{{- define "helm_lib_internal_csi_storage_foundation_registry_dockercfg" }}
+  {{- $context := . }}
+  {{- if and ($context.Values.global.enabledModules | has "storage-foundation") (not (dig "registry" "base" "" (default dict $context.Values.storageFoundation))) }}
+    {{- $source := include "helm_lib_internal_csi_storage_foundation_source" $context | fromJson }}
+    {{- $repo := $source.repo | default "" }}
+    {{- $dockercfg := $source.dockerCfg | default "" }}
+    {{- $platformRepo := printf "%s/modules" ($context.Values.global.modulesImages.registry.base | trimSuffix "/") }}
+    {{- if and $repo $dockercfg (ne $repo $platformRepo) }}
+      {{- if ($dockercfg | b64dec | fromJson).auths }}
+        {{- $dockercfg }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* Render the pull secret with the credentials of the storage-foundation ModuleSource. */ -}}
+{{- define "helm_lib_internal_csi_storage_foundation_registry_secret" }}
+  {{- $context := index . 0 }} {{- /* Template context with .Values, .Chart, etc */ -}}
+  {{- $name := index . 1 }} {{- /* Secret name */ -}}
+  {{- $app := index . 2 }} {{- /* Value of the app label */ -}}
+  {{- $dockercfg := index . 3 }} {{- /* Base64-encoded docker config */}}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: d8-{{ $context.Chart.Name }}
+  {{- include "helm_lib_module_labels" (list $context (dict "app" $app)) | nindent 2 }}
+type: kubernetes.io/dockerconfigjson
+data:
+  .dockerconfigjson: {{ $dockercfg | quote }}
 {{- end }}
 
 
@@ -150,6 +191,8 @@ memory: 50Mi
   {{- $securityPolicyExceptionEnabled := $config.securityPolicyExceptionEnabled | default false }}
 
   {{- $kubernetesSemVer := semver $context.Values.global.discovery.kubernetesVersion }}
+  {{- $sfRegistryDockercfg := include "helm_lib_internal_csi_storage_foundation_registry_dockercfg" $context }}
+  {{- $sfRegistrySecretName := printf "%s-storage-foundation-registry" $fullname }}
 
   {{- $provisionerImage := include "helm_lib_csi_image_with_common_fallback" (list $context "csiExternalProvisioner" $kubernetesSemVer) }}
 
@@ -255,6 +298,9 @@ spec:
   selector:
     matchLabels:
       app: {{ $fullname }}
+{{- if $sfRegistryDockercfg }}
+{{- include "helm_lib_internal_csi_storage_foundation_registry_secret" (list $context $sfRegistrySecretName "csi-controller" $sfRegistryDockercfg) }}
+{{- end }}
 ---
 kind: Deployment
 apiVersion: apps/v1
@@ -302,6 +348,9 @@ spec:
       {{- end }}
       imagePullSecrets:
       - name: deckhouse-registry
+      {{- if $sfRegistryDockercfg }}
+      - name: {{ $sfRegistrySecretName }}
+      {{- end }}
       {{- if $additionalPullSecrets }}
       {{- $additionalPullSecrets | toYaml | nindent 6 }}
       {{- end }}
