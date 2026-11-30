@@ -48,6 +48,8 @@ memory: 25Mi
   {{- $dnsPolicy := $config.dnsPolicy | default "ClusterFirstWithHostNet" }}
   {{- $securityPolicyExceptionEnabled := $config.securityPolicyExceptionEnabled | default false }}
   {{- $kubernetesSemVer := semver $context.Values.global.discovery.kubernetesVersion }}
+  {{- $sfRegistryDockercfg := include "helm_lib_internal_csi_storage_foundation_registry_dockercfg" $context }}
+  {{- $sfRegistrySecretName := printf "%s-storage-foundation-registry" $fullname }}
   {{- $driverRegistrarImage := include "helm_lib_csi_image_with_common_fallback" (list $context "csiNodeDriverRegistrar" $kubernetesSemVer) }}
   {{- if $driverRegistrarImage }}
     {{- if or $forceCsiNodeAndStaticNodesDepoloy (include "_helm_lib_cloud_or_hybrid_cluster" $context) }}
@@ -86,6 +88,9 @@ spec:
         cpu: 100m
         memory: 128Mi
     {{- end }}
+{{- if $sfRegistryDockercfg }}
+{{- include "helm_lib_internal_csi_storage_foundation_registry_secret" (list $context $sfRegistrySecretName "csi-node" $sfRegistryDockercfg) }}
+{{- end }}
 ---
 kind: DaemonSet
 apiVersion: apps/v1
@@ -140,6 +145,9 @@ spec:
       {{- end }}
       imagePullSecrets:
       - name: deckhouse-registry
+      {{- if $sfRegistryDockercfg }}
+      - name: {{ $sfRegistrySecretName }}
+      {{- end }}
       {{- if $additionalPullSecrets }}
       {{- $additionalPullSecrets | toYaml | nindent 6 }}
       {{- end }}

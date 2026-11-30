@@ -46,6 +46,9 @@
 | [helm_lib_cluster_prefix](#helm_lib_cluster_prefix) |
 | **Csi Controller** |
 | [helm_lib_csi_image_with_common_fallback](#helm_lib_csi_image_with_common_fallback) |
+| [helm_lib_internal_csi_storage_foundation_source](#helm_lib_internal_csi_storage_foundation_source) |
+| [helm_lib_internal_csi_storage_foundation_registry_dockercfg](#helm_lib_internal_csi_storage_foundation_registry_dockercfg) |
+| [helm_lib_internal_csi_storage_foundation_registry_secret](#helm_lib_internal_csi_storage_foundation_registry_secret) |
 | **Csi Node** |
 | [helm_lib_csi_node_manifests](#helm_lib_csi_node_manifests) |
 | **Csi Security Policy Exception** |
@@ -717,6 +720,33 @@ list:
 -  Template context with .Values, .Chart, etc 
 -  Container raw name 
 -  Kubernetes semantic version 
+
+
+### helm_lib_internal_csi_storage_foundation_source
+
+ Resolve the registry of the ModuleSource storage-foundation was downloaded from. 
+ Returns JSON with the repository (no trailing slash) and the dockerCfg of the ModuleSource, an empty object when the cluster cannot be read or the module has no downloaded source. 
+
+
+
+### helm_lib_internal_csi_storage_foundation_registry_dockercfg
+
+ Resolve the credentials the CSI pods need for the storage-foundation images on top of deckhouse-registry. 
+ Returns the dockerCfg of the storage-foundation ModuleSource when its repository is not the platform one and the dockerCfg holds auths, empty otherwise. 
+
+
+
+### helm_lib_internal_csi_storage_foundation_registry_secret
+
+ Render the pull secret with the credentials of the storage-foundation ModuleSource. 
+
+#### Arguments
+
+list:
+-  Template context with .Values, .Chart, etc 
+-  Secret name 
+-  Value of the app label 
+-  Base64-encoded docker config 
 
 ## Csi Node
 
