@@ -753,7 +753,8 @@ list:
 ### helm_lib_csi_node_manifests
 
  renders the CSI node DaemonSet with its VerticalPodAutoscaler and SecurityPolicyException 
- node-driver-registrar listens on no TCP port and has no liveness probe unless `$config.additionalNodeLivenessProbesCmd` gives it an exec one: the registrar exits by itself when kubelet reports a failed registration, and its `--mode=kubelet-registration-probe` has been a no-op since v2.9.0 
+ node-driver-registrar listens on no TCP port. With storage-foundation enabled, which then supplies the registrar image, it gets exec startup and liveness probes that run it with `--mode=kubelet-registration-probe` and `REGISTRATION_PROBE_DRIVER_NAME` set to `$config.driverFQDN`, which must be the name the driver reports; `$config.additionalNodeLivenessProbesCmd` replaces them with an exec liveness probe of its own 
+ the registrar image of storage-foundation with its registration probe patch fails these probes when the registration socket of the driver is gone from the kubelet plugin registry or does not answer; an earlier storage-foundation image passes them, as the mode has been a no-op upstream since v2.9.0. The common module image gets no probe: upstream will drop the mode in its next major release 
  `$config.livenessProbePort` and `$config.startupProbeFailureThreshold` are no longer used: a caller that still sets them renders without error, and no port, `--http-endpoint` or `httpGet` probe is added 
 
 #### Usage
