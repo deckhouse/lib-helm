@@ -366,9 +366,70 @@ tests:
             - --check
       - notExists:
           path: spec.template.spec.containers[0].livenessProbe.httpGet
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
       - notContains:
           path: spec.template.spec.containers[0].args
           content: "--http-endpoint=:4242"
+
+  - it: gives node-driver-registrar exec probes of its registration when storage-foundation supplies the image
+
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            storageFoundation:
+              csiNodeDriverRegistrarForK8SGE125: csiNodeDriverRegistrarForK8SGE125
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: csi.example.com
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: deckhouse.io/deckhouse/ce/modules/storage-foundation@csiNodeDriverRegistrarForK8SGE125
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REGISTRATION_PROBE_DRIVER_NAME
+            value: csi.example.com
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            exec:
+              command:
+                - /csi-node-driver-registrar
+                - --kubelet-registration-path=/var/lib/kubelet/csi-plugins/csi.example.com/csi.sock
+                - --mode=kubelet-registration-probe
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            exec:
+              command:
+                - /csi-node-driver-registrar
+                - --kubelet-registration-path=/var/lib/kubelet/csi-plugins/csi.example.com/csi.sock
+                - --mode=kubelet-registration-probe
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+      - notExists:
+          path: spec.template.spec.containers[0].ports
+      - notExists:
+          path: spec.template.spec.containers[1].livenessProbe
 
   - it: passes the module logLevel to node-driver-registrar as klog verbosity
 
@@ -467,3 +528,35 @@ tests:
         documentSelector:
           path: kind
           value: DaemonSet
+
+  - it: gives node-driver-registrar no probes when the common module supplies the image
+
+    set:
+      global:
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiNodeDriverRegistrar125: csiNodeDriverRegistrar125
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: csi.example.com
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REGISTRATION_PROBE_DRIVER_NAME
+            value: csi.example.com

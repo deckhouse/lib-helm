@@ -10,7 +10,8 @@ memory: 25Mi
 
 {{- /* Usage: {{ include "helm_lib_csi_node_manifests" (list . $config) }} */ -}}
 {{- /* renders the CSI node DaemonSet with its VerticalPodAutoscaler and SecurityPolicyException */ -}}
-{{- /* node-driver-registrar listens on no TCP port and has no liveness probe unless `$config.additionalNodeLivenessProbesCmd` gives it an exec one: the registrar exits by itself when kubelet reports a failed registration, and its `--mode=kubelet-registration-probe` has been a no-op since v2.9.0 */ -}}
+{{- /* node-driver-registrar listens on no TCP port. With storage-foundation enabled, which then supplies the registrar image, it gets exec startup and liveness probes that run it with `--mode=kubelet-registration-probe` and `REGISTRATION_PROBE_DRIVER_NAME` set to `$config.driverFQDN`, which must be the name the driver reports; `$config.additionalNodeLivenessProbesCmd` replaces them with an exec liveness probe of its own */ -}}
+{{- /* the registrar image of storage-foundation with its registration probe patch fails these probes when the registration socket of the driver is gone from the kubelet plugin registry or does not answer; an earlier storage-foundation image passes them, as the mode has been a no-op upstream since v2.9.0. The common module image gets no probe: upstream will drop the mode in its next major release */ -}}
 {{- /* `$config.livenessProbePort` and `$config.startupProbeFailureThreshold` are no longer used: a caller that still sets them renders without error, and no port, `--http-endpoint` or `httpGet` probe is added */ -}}
 {{- define "helm_lib_csi_node_manifests" }}
   {{- $context := index . 0 }}
@@ -27,6 +28,7 @@ memory: 25Mi
   {{- $additionalNodeVolumeMounts := $config.additionalNodeVolumeMounts }}
   {{- $additionalNodePorts := $config.additionalNodePorts }}
   {{- $additionalNodeLivenessProbesCmd := $config.additionalNodeLivenessProbesCmd }}
+  {{- $registrationProbe := and (not $additionalNodeLivenessProbesCmd) ($context.Values.global.enabledModules | default list | has "storage-foundation") }}
   {{- $additionalNodeSelectorTerms := $config.additionalNodeSelectorTerms }}
   {{- $customNodeSelector := $config.customNodeSelector }}
   {{- $forceCsiNodeAndStaticNodesDepoloy := $config.forceCsiNodeAndStaticNodesDepoloy | default false }}
@@ -172,6 +174,10 @@ spec:
           value: "/csi/csi.sock"
         - name: DRIVER_REG_SOCK_PATH
           value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/csi.sock"
+        {{- if $registrationProbe }}
+        - name: REGISTRATION_PROBE_DRIVER_NAME
+          value: {{ $driverFQDN | quote }}
+        {{- end }}
         - name: KUBE_NODE_NAME
           valueFrom:
             fieldRef:
@@ -186,6 +192,22 @@ spec:
           exec:
             command:
         {{- $additionalNodeLivenessProbesCmd | toYaml | nindent 12 }}
+      {{- else if $registrationProbe }}
+        {{- $registrationProbeCmd := list "/csi-node-driver-registrar" (printf "--kubelet-registration-path=/var/lib/kubelet/csi-plugins/%s/csi.sock" $driverFQDN) "--mode=kubelet-registration-probe" }}
+        startupProbe:
+          exec:
+            command:
+            {{- $registrationProbeCmd | toYaml | nindent 12 }}
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        livenessProbe:
+          exec:
+            command:
+            {{- $registrationProbeCmd | toYaml | nindent 12 }}
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
       {{- end }}
         volumeMounts:
         - name: plugin-dir
