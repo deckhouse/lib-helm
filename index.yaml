@@ -2,6 +2,15 @@ apiVersion: v1
 entries:
   deckhouse_lib_helm:
   - apiVersion: v2
+    created: "2026-12-02T16:55:03.686014276Z"
+    description: Helm utils template definitions for Deckhouse modules.
+    digest: 21e3c3228c7913b5a3fc6d2daf90ca771bb4edd8b84bd7ef6a843c2118b122ed
+    name: deckhouse_lib_helm
+    type: library
+    urls:
+    - https://github.com/deckhouse/lib-helm/releases/download/deckhouse_lib_helm-1.72.46/deckhouse_lib_helm-1.72.46.tgz
+    version: 1.72.46
+  - apiVersion: v2
     created: "2026-12-02T06:18:23.394673331Z"
     description: Helm utils template definitions for Deckhouse modules.
     digest: ecda75962b7543f8a2a7053608a9a244edebc8374db2d3e31060001c0305edec
@@ -1882,4 +1891,4 @@ entries:
     urls:
     - https://github.com/deckhouse/lib-helm/releases/download/deckhouse_lib_helm-0.0.1/deckhouse_lib_helm-0.0.1.tgz
     version: 0.0.1
-generated: "2026-12-02T06:18:23.396813893Z"
+generated: "2026-12-02T16:55:03.687818939Z"
