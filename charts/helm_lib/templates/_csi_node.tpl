@@ -47,11 +47,6 @@ memory: 25Mi
   {{- $securityPolicyExceptionEnabled := $config.securityPolicyExceptionEnabled | default false }}
   {{- $kubernetesSemVer := semver $context.Values.global.discovery.kubernetesVersion }}
   {{- $driverRegistrarImage := include "helm_lib_csi_image_with_common_fallback" (list $context "csiNodeDriverRegistrar" $kubernetesSemVer) }}
-  {{- /*
-    storage-foundation replicates block volumes to another cluster: kubelet calls the driver through
-    the DR proxy, a sidecar that gives the pods asking for the replication of their volumes the DRBD
-    devices of the volumes. A storage-foundation without the proxy image leaves the node plugin as is.
-  */}}
   {{- $drProxyImage := "" }}
   {{- if $context.Values.global.enabledModules | has "storage-foundation" }}
     {{- if hasKey (index $context.Values.global.modulesImages.digests "storageFoundation" | default dict) "dr" }}
@@ -175,7 +170,6 @@ spec:
         - name: CSI_ENDPOINT
           value: "/csi/csi.sock"
         - name: DRIVER_REG_SOCK_PATH
-        {{- /* The DR proxy serves dr-proxy.sock next to the socket of the driver. */}}
         {{- if $drProxyImage }}
           value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/dr-proxy.sock"
         {{- else }}
