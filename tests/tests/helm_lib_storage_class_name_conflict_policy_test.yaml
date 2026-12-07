@@ -1,0 +1,563 @@
+suite: helm_lib_storage_class_name_conflict_policy
+templates:
+  - helm_lib_storage_class_name_conflict_policy.yaml
+tests:
+  - it: renders provisioner ownership with wildcard version and all StorageClasses as parameters
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicy
+        documentIndex: 0
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicyBinding
+        documentIndex: 1
+      - equal:
+          path: apiVersion
+          value: admissionregistration.k8s.io/v1
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: d8-test-module-hpestorageclasses-name-conflict
+        documentIndex: 0
+      - equal:
+          path: metadata.labels
+          value:
+            heritage: deckhouse
+            module: test-module
+        documentIndex: 0
+      - equal:
+          path: apiVersion
+          value: admissionregistration.k8s.io/v1
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: d8-test-module-hpestorageclasses-name-conflict
+        documentIndex: 1
+      - equal:
+          path: metadata.labels
+          value:
+            heritage: deckhouse
+            module: test-module
+        documentIndex: 1
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.paramKind
+          value:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups:
+                - storage.deckhouse.io
+              apiVersions:
+                - '*'
+              operations:
+                - CREATE
+              resources:
+                - hpestorageclasses
+              scope: Cluster
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].expression
+          value: params.metadata.name != object.metadata.name || params.provisioner in ["csi.hpe.com"]
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].reason
+          value: Forbidden
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '''StorageClass "'' + params.metadata.name + ''" already exists with provisioner "'' + params.provisioner + "\"; choose a different HPEStorageClass
+            name"'
+        documentIndex: 0
+      - equal:
+          path: spec.policyName
+          value: d8-test-module-hpestorageclasses-name-conflict
+        documentIndex: 1
+      - equal:
+          path: spec.paramRef
+          value:
+            selector: {}
+            parameterNotFoundAction: Allow
+        documentIndex: 1
+      - equal:
+          path: spec.validationActions
+          value:
+            - Deny
+        documentIndex: 1
+  - it: renders managed-by ownership with safe missing-label checks
+    set:
+      _testvalues:
+        classKind: MindUstorStorageClass
+        group: storage.deckhouse.io
+        resource: mindustorstorageclasses
+        managedByLabelValues:
+          - csi-mind-ustor
+          - legacy
+        version: v1alpha1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d8-test-module-mindustorstorageclasses-name-conflict
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules[0].apiVersions
+          value:
+            - v1alpha1
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].expression
+          value: params.metadata.name != object.metadata.name || (has(params.metadata.labels) && "storage.deckhouse.io/managed-by" in params.metadata.labels
+            && params.metadata.labels["storage.deckhouse.io/managed-by"] in ["csi-mind-ustor","legacy"])
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '''StorageClass "'' + params.metadata.name + ''" already exists with provisioner "'' + params.provisioner + "\" and is not managed by the
+            module; choose a different MindUstorStorageClass name"'
+        documentIndex: 0
+  - it: accepts multiple provisioners
+    set:
+      _testvalues:
+        provisioners:
+          - first
+          - second
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - equal:
+          path: spec.validations[0].expression
+          value: params.metadata.name != object.metadata.name || params.provisioner in ["first","second"]
+        documentIndex: 0
+  - it: requires group
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.group is required'
+  - it: requires resource
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource is required'
+  - it: requires classKind
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.classKind is required'
+  - it: rejects missing ownership
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: exactly one of $config.provisioners or $config.managedByLabelValues must be set'
+  - it: rejects both ownership modes
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues:
+          - module
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: exactly one of $config.provisioners or $config.managedByLabelValues must be set'
+  - it: rejects both keys even if one is empty
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues: []
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: exactly one of $config.provisioners or $config.managedByLabelValues must be set'
+  - it: rejects provisioners []
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        provisioners: []
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must be a non-empty list of strings'
+  - it: rejects provisioners scalar
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        provisioners: scalar
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must be a non-empty list of strings'
+  - it: rejects managedByLabelValues []
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues: []
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.managedByLabelValues must be a non-empty list of strings'
+  - it: rejects managedByLabelValues scalar
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues: scalar
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.managedByLabelValues must be a non-empty list of strings'
+  - it: rejects non-string classKind
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: 42
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.classKind must be a string'
+  - it: rejects invalid ownership members
+    set:
+      _testvalues:
+        provisioners:
+          - false
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects non-string group False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: false
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.group must be a string'
+  - it: rejects non-string group {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: {}
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.group must be a string'
+  - it: rejects non-string group 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: 0
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.group must be a string'
+  - it: rejects non-string version False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        version: false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.version must be a string'
+  - it: rejects non-string version {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        version: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.version must be a string'
+  - it: rejects non-string version 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        version: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.version must be a string'
+  - it: rejects non-string resource False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a string'
+  - it: rejects non-string resource {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a string'
+  - it: rejects non-string resource 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a string'
+  - it: rejects non-string classKind False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: false
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.classKind must be a string'
+  - it: rejects non-string classKind {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: {}
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.classKind must be a string'
+  - it: rejects non-string classKind 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: 0
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.classKind must be a string'
+  - it: rejects invalid resource HPEStorageClasses
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: HPEStorageClasses
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource hpe_classes
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpe_classes
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource hpe.classes
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpe.classes
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource classes/status
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: classes/status
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource -classes
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: -classes
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource classes-
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: classes-
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: rejects invalid resource aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.resource must be a lowercase DNS label of at most 63 characters'
+  - it: accepts lowercase DNS-label resource
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpe-classes2
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d8-test-module-hpe-classes2-name-conflict
+        documentIndex: 0
+  - it: 'rejects invalid provisioners member '
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        provisioners:
+          - ''
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects invalid provisioners member False
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        provisioners:
+          - false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects invalid provisioners member {}
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        provisioners:
+          - {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.provisioners must contain non-empty strings'
+  - it: 'rejects invalid managedByLabelValues member '
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues:
+          - ''
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.managedByLabelValues must contain non-empty strings'
+  - it: rejects invalid managedByLabelValues member False
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues:
+          - false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.managedByLabelValues must contain non-empty strings'
+  - it: rejects invalid managedByLabelValues member {}
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+        group: storage.deckhouse.io
+        resource: hpestorageclasses
+        managedByLabelValues:
+          - {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_name_conflict_policy: $config.managedByLabelValues must contain non-empty strings'
