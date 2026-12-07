@@ -1,0 +1,523 @@
+suite: helm_lib_storage_class_guard_policy
+templates:
+  - helm_lib_storage_class_guard_policy.yaml
+tests:
+  - it: renders the guard and binding with default exemptions
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicy
+        documentIndex: 0
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicyBinding
+        documentIndex: 1
+      - equal:
+          path: apiVersion
+          value: admissionregistration.k8s.io/v1
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: d8-test-module-storage-class-guard
+        documentIndex: 0
+      - equal:
+          path: metadata.labels
+          value:
+            heritage: deckhouse
+            module: test-module
+        documentIndex: 0
+      - equal:
+          path: apiVersion
+          value: admissionregistration.k8s.io/v1
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: d8-test-module-storage-class-guard
+        documentIndex: 1
+      - equal:
+          path: metadata.labels
+          value:
+            heritage: deckhouse
+            module: test-module
+        documentIndex: 1
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups:
+                - storage.k8s.io
+              apiVersions:
+                - v1
+              operations:
+                - CREATE
+                - UPDATE
+                - DELETE
+              resources:
+                - storageclasses
+              scope: Cluster
+        documentIndex: 0
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: (object != null && object.provisioner in ["csi.hpe.com"]) || (oldObject != null && oldObject.provisioner in ["csi.hpe.com"])
+        documentIndex: 0
+      - equal:
+          path: spec.matchConditions[1].expression
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","system:serviceaccount:d8-test-module:controller"])'
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].reason
+          value: Forbidden
+        documentIndex: 0
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"Direct modifications to the StorageClass (other than annotations) with the provisioner " + (object != null ? object.provisioner : oldObject.provisioner)
+            + " are not allowed. Please use " + "HPEStorageClass" + " for such operations."'
+        documentIndex: 0
+      - equal:
+          path: spec.policyName
+          value: d8-test-module-storage-class-guard
+        documentIndex: 1
+      - equal:
+          path: spec.validationActions
+          value:
+            - Deny
+        documentIndex: 1
+  - it: compares optional fields safely on both sides
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+    asserts:
+      - equal:
+          path: spec.validations[0].expression
+          value: request.operation == "UPDATE" && object.provisioner == oldObject.provisioner && (has(object.parameters) == has(oldObject.parameters)) &&
+            (!has(object.parameters) || object.parameters == oldObject.parameters) && (has(object.reclaimPolicy) == has(oldObject.reclaimPolicy)) && (!has(object.reclaimPolicy)
+            || object.reclaimPolicy == oldObject.reclaimPolicy) && (has(object.volumeBindingMode) == has(oldObject.volumeBindingMode)) && (!has(object.volumeBindingMode)
+            || object.volumeBindingMode == oldObject.volumeBindingMode) && (has(object.allowVolumeExpansion) == has(oldObject.allowVolumeExpansion)) &&
+            (!has(object.allowVolumeExpansion) || object.allowVolumeExpansion == oldObject.allowVolumeExpansion) && (has(object.mountOptions) == has(oldObject.mountOptions))
+            && (!has(object.mountOptions) || object.mountOptions == oldObject.mountOptions) && (has(object.allowedTopologies) == has(oldObject.allowedTopologies))
+            && (!has(object.allowedTopologies) || object.allowedTopologies == oldObject.allowedTopologies) && (has(object.metadata.labels) == has(oldObject.metadata.labels))
+            && (!has(object.metadata.labels) || object.metadata.labels == oldObject.metadata.labels) && (has(object.metadata.finalizers) == has(oldObject.metadata.finalizers))
+            && (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers) && (has(object.metadata.ownerReferences)
+            == has(oldObject.metadata.ownerReferences)) && (!has(object.metadata.ownerReferences) || object.metadata.ownerReferences == oldObject.metadata.ownerReferences)
+            && (has(object.metadata.generateName) == has(oldObject.metadata.generateName)) && (!has(object.metadata.generateName) || object.metadata.generateName
+            == oldObject.metadata.generateName)
+        documentIndex: 0
+  - it: accepts multiple provisioners and custom exemptions
+    set:
+      _testvalues:
+        provisioners:
+          - first.example.com
+          - second.example.com
+        classKind: HPEStorageClass
+        namespace: custom
+        serviceAccounts:
+          - one
+          - two
+        additionalUsernames:
+          - operator
+    asserts:
+      - equal:
+          path: spec.matchConditions[1].expression
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","operator","system:serviceaccount:custom:one","system:serviceaccount:custom:two"])'
+        documentIndex: 0
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: first.example.com.*second.example.com
+        documentIndex: 0
+  - it: always exempts Deckhouse even with empty user lists
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts: []
+        additionalUsernames: []
+    asserts:
+      - equal:
+          path: spec.matchConditions[1].expression
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse"])'
+        documentIndex: 0
+  - it: requires provisioners
+    set:
+      _testvalues:
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must be a non-empty list of strings'
+  - it: rejects empty provisioners
+    set:
+      _testvalues:
+        provisioners: []
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must be a non-empty list of strings'
+  - it: rejects scalar provisioners
+    set:
+      _testvalues:
+        provisioners: csi.hpe.com
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must be a non-empty list of strings'
+  - it: requires classKind
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.classKind is required'
+  - it: rejects scalar serviceAccounts
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts: controller
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts must be a list'
+  - it: rejects scalar additionalUsernames
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames: alice
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.additionalUsernames must be a list'
+  - it: rejects non-string classKind
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: 42
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.classKind must be a string'
+  - it: rejects invalid provisioner members
+    set:
+      _testvalues:
+        provisioners:
+          - ''
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects invalid username members
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.additionalUsernames must contain non-empty strings'
+  - it: renders netapp-style message
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: 'the StorageClass {name} belongs to the {module} module (provisioner {provisioner}): only its annotations can be changed directly; create,
+          change or delete the {classKind} of the same name instead'
+    asserts:
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"the StorageClass " + (object != null ? object.metadata.name : oldObject.metadata.name) + " belongs to the " + "test-module" + " module
+            (provisioner " + (object != null ? object.provisioner : oldObject.provisioner) + "): only its annotations can be changed directly; create, change
+            or delete the " + "HPEStorageClass" + " of the same name instead"'
+        documentIndex: 0
+  - it: renders double quote and backslash in literal text
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: 'deny "{name}" at C:\storage: {provisioner}; {classKind} / {module}'
+    asserts:
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"deny \"" + (object != null ? object.metadata.name : oldObject.metadata.name) + "\" at C:\\storage: " + (object != null ? object.provisioner
+            : oldObject.provisioner) + "; " + "HPEStorageClass" + " / " + "test-module" + ""'
+        documentIndex: 0
+  - it: renders repeated and adjacent placeholders
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: '{name}{name}/{module}/{module}/{classKind}/{provisioner}'
+    asserts:
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"" + (object != null ? object.metadata.name : oldObject.metadata.name) + "" + (object != null ? object.metadata.name : oldObject.metadata.name)
+            + "/" + "test-module" + "/" + "test-module" + "/" + "HPEStorageClass" + "/" + (object != null ? object.provisioner : oldObject.provisioner)
+            + ""'
+        documentIndex: 0
+  - it: renders literal CEL-like input
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: '" + object.metadata.name + " \ {unknown} {{ .Values.secret }}'
+    asserts:
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"\" + object.metadata.name + \" \\ {unknown} {{ .Values.secret }}"'
+        documentIndex: 0
+  - it: escapes substituted classKind without reparsing it as placeholders
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: Class"\{name}
+        message: '{classKind} {name}'
+    asserts:
+      - equal:
+          path: spec.validations[0].messageExpression
+          value: '"" + "Class\"\\{name}" + " " + (object != null ? object.metadata.name : oldObject.metadata.name) + ""'
+        documentIndex: 0
+  - it: appends additional usernames while retaining default controller and Deckhouse
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - alice
+          - system:serviceaccount:custom:operator
+    asserts:
+      - equal:
+          path: spec.matchConditions[1].expression
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","alice","system:serviceaccount:custom:operator","system:serviceaccount:d8-test-module:controller"])'
+        documentIndex: 0
+  - it: rejects non-string namespace False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        namespace: false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.namespace must be a string'
+  - it: rejects non-string namespace {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        namespace: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.namespace must be a string'
+  - it: rejects non-string namespace 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        namespace: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.namespace must be a string'
+  - it: rejects non-string message False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.message must be a string'
+  - it: rejects non-string message {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.message must be a string'
+  - it: rejects non-string message 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.message must be a string'
+  - it: rejects non-string classKind False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.classKind must be a string'
+  - it: rejects non-string classKind {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.classKind must be a string'
+  - it: rejects non-string classKind 0
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.classKind must be a string'
+  - it: rejects empty message
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        message: ''
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.message must not be empty'
+  - it: rejects system username in serviceAccounts system:serviceaccount:d8-test-module:controller
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts:
+          - system:serviceaccount:d8-test-module:controller
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts entries must be SA names, not usernames starting with system:'
+  - it: rejects system username in serviceAccounts system:controller
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts:
+          - system:controller
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts entries must be SA names, not usernames starting with system:'
+  - it: 'rejects invalid serviceAccounts member '
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts:
+          - ''
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts must contain non-empty strings'
+  - it: rejects invalid serviceAccounts member False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts:
+          - false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts must contain non-empty strings'
+  - it: rejects invalid serviceAccounts member {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        serviceAccounts:
+          - {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.serviceAccounts must contain non-empty strings'
+  - it: 'rejects invalid additionalUsernames member '
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - ''
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.additionalUsernames must contain non-empty strings'
+  - it: rejects invalid additionalUsernames member False
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - false
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.additionalUsernames must contain non-empty strings'
+  - it: rejects invalid additionalUsernames member {}
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - {}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.additionalUsernames must contain non-empty strings'
+  - it: 'rejects invalid provisioners member '
+    set:
+      _testvalues:
+        provisioners:
+          - ''
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects invalid provisioners member False
+    set:
+      _testvalues:
+        provisioners:
+          - false
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must contain non-empty strings'
+  - it: rejects invalid provisioners member {}
+    set:
+      _testvalues:
+        provisioners:
+          - {}
+        classKind: HPEStorageClass
+    asserts:
+      - failedTemplate:
+          errorMessage: 'helm_lib_storage_class_guard_policy: $config.provisioners must contain non-empty strings'

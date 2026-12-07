@@ -184,6 +184,9 @@
 | [helm_lib_deployment_on_master_strategy_and_replicas_for_ha](#helm_lib_deployment_on_master_strategy_and_replicas_for_ha) |
 | [helm_lib_deployment_on_master_custom_strategy_and_replicas_for_ha](#helm_lib_deployment_on_master_custom_strategy_and_replicas_for_ha) |
 | [helm_lib_deployment_strategy_and_replicas_for_ha](#helm_lib_deployment_strategy_and_replicas_for_ha) |
+| **Storage Class Guard** |
+| [helm_lib_storage_class_guard_policy](#helm_lib_storage_class_guard_policy) |
+| [helm_lib_storage_class_name_conflict_policy](#helm_lib_storage_class_name_conflict_policy) |
 
 ## Admission Client Ca
 
@@ -2159,3 +2162,38 @@ list:
 #### Arguments
 
 -  Template context with .Values, .Chart, etc 
+
+## Storage Class Guard
+
+### helm_lib_storage_class_guard_policy
+
+ Generates a ValidatingAdmissionPolicy and binding protecting module StorageClasses from direct modifications except annotations and managedFields. Requires Kubernetes 1.30 or newer (admissionregistration.k8s.io/v1); the module must declare it in module.yaml requirements.
+ $config: provisioners (required non-empty list), classKind (required string), serviceAccounts (list, default ["controller"]), namespace (string, default "d8-<chart>"), additionalUsernames (list, default []). The Deckhouse SA system:serviceaccount:d8-system:deckhouse is always exempt; an empty serviceAccounts list disables only module SA exemptions.
+ message: optional non-empty plain string with {name}, {provisioner}, {classKind}, and {module} placeholders. Defaults to the HPE-style denial text. The module is .Chart.Name; name and provisioner come from object (oldObject on DELETE). Literal text is escaped for CEL; unknown placeholders stay literal.
+
+#### Usage
+
+`{{ include "helm_lib_storage_class_guard_policy" (list . $config) }}`
+
+#### Arguments
+
+list:
+-  Template context with .Values, .Chart, etc
+-  Policy configuration
+
+
+### helm_lib_storage_class_name_conflict_policy
+
+ Generates a ValidatingAdmissionPolicy and binding rejecting class CR creation when a same-name StorageClass is owned by another module. Requires Kubernetes 1.30 or newer (admissionregistration.k8s.io/v1); the module must declare it in module.yaml requirements.
+ $config: group (required string), version (string, default "*"), resource (required plural, lowercase DNS label, at most 63 characters), classKind (required string). Set exactly one non-empty ownership list: provisioners or managedByLabelValues (values of storage.deckhouse.io/managed-by).
+ The binding selects every StorageClass as a parameter; all evaluations must allow the request. When no StorageClasses exist, creation is allowed.
+
+#### Usage
+
+`{{ include "helm_lib_storage_class_name_conflict_policy" (list . $config) }}`
+
+#### Arguments
+
+list:
+-  Template context with .Values, .Chart, etc
+-  Policy configuration
