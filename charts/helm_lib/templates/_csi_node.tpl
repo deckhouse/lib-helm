@@ -30,6 +30,7 @@ memory: 25Mi
   {{- $additionalNodeLivenessProbesCmd := $config.additionalNodeLivenessProbesCmd }}
   {{- $registrationProbe := and (not $additionalNodeLivenessProbesCmd) ($context.Values.global.enabledModules | default list | has "storage-foundation") }}
   {{- $additionalNodeSelectorTerms := $config.additionalNodeSelectorTerms }}
+  {{- $additionalNodeSelectorTermsOr := $config.additionalNodeSelectorTermsOr }}
   {{- $customNodeSelector := $config.customNodeSelector }}
   {{- $forceCsiNodeAndStaticNodesDepoloy := $config.forceCsiNodeAndStaticNodesDepoloy | default false }}
   {{- $setSysAdminCapability := $config.setSysAdminCapability | default false }}
@@ -144,6 +145,19 @@ spec:
               {{- if $additionalNodeSelectorTerms }}
               {{- $additionalNodeSelectorTerms | toYaml | nindent 14 }}
               {{- end }}
+            {{- range $orTerm := $additionalNodeSelectorTermsOr }}
+            - matchExpressions:
+              - operator: In
+                key: node.deckhouse.io/type
+                values:
+                - CloudEphemeral
+                - CloudPermanent
+                - CloudStatic
+                {{- if $forceCsiNodeAndStaticNodesDepoloy }}
+                - Static
+                {{- end }}
+              {{- $orTerm | toYaml | nindent 14 }}
+            {{- end }}
       {{- end }}
       imagePullSecrets:
       - name: deckhouse-registry

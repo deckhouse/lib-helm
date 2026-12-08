@@ -560,3 +560,109 @@ tests:
           content:
             name: REGISTRATION_PROBE_DRIVER_NAME
             value: csi.example.com
+
+  - it: renders additionalNodeSelectorTermsOr as ORed nodeSelectorTerms with the node type expression
+
+    set:
+      global:
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiNodeDriverRegistrar125: csiNodeDriverRegistrar125
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        additionalNodeSelectorTerms:
+          - key: storage.deckhouse.io/test-node-ready
+            operator: In
+            values: ["true"]
+        additionalNodeSelectorTermsOr:
+          - - key: storage.deckhouse.io/test-node
+              operator: Exists
+            - key: node.deckhouse.io/system-type
+              operator: In
+              values: ["DeckhouseEngine"]
+
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms
+          count: 2
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions
+          value:
+            - operator: In
+              key: node.deckhouse.io/type
+              values: [CloudEphemeral, CloudPermanent, CloudStatic, Static]
+            - key: storage.deckhouse.io/test-node-ready
+              operator: In
+              values: ["true"]
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[1].matchExpressions
+          value:
+            - operator: In
+              key: node.deckhouse.io/type
+              values: [CloudEphemeral, CloudPermanent, CloudStatic, Static]
+            - key: storage.deckhouse.io/test-node
+              operator: Exists
+            - key: node.deckhouse.io/system-type
+              operator: In
+              values: ["DeckhouseEngine"]
+        documentSelector:
+          path: kind
+          value: DaemonSet
+
+  - it: renders a single nodeSelectorTerm without additionalNodeSelectorTermsOr
+
+    set:
+      global:
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiNodeDriverRegistrar125: csiNodeDriverRegistrar125
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+        additionalNodeSelectorTerms:
+          - key: storage.deckhouse.io/test-node-ready
+            operator: In
+            values: ["true"]
+
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms
+          count: 1
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - equal:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions
+          value:
+            - operator: In
+              key: node.deckhouse.io/type
+              values: [CloudEphemeral, CloudPermanent, CloudStatic, Static]
+            - key: storage.deckhouse.io/test-node-ready
+              operator: In
+              values: ["true"]
+        documentSelector:
+          path: kind
+          value: DaemonSet
