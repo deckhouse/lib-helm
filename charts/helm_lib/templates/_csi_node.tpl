@@ -30,6 +30,7 @@ memory: 25Mi
   {{- $additionalNodeLivenessProbesCmd := $config.additionalNodeLivenessProbesCmd }}
   {{- $registrationProbe := and (not $additionalNodeLivenessProbesCmd) ($context.Values.global.enabledModules | default list | has "storage-foundation") }}
   {{- $additionalNodeSelectorTerms := $config.additionalNodeSelectorTerms }}
+  {{- $additionalNodeSelectorTermsOr := $config.additionalNodeSelectorTermsOr }}
   {{- $customNodeSelector := $config.customNodeSelector }}
   {{- $forceCsiNodeAndStaticNodesDepoloy := $config.forceCsiNodeAndStaticNodesDepoloy | default false }}
   {{- $setSysAdminCapability := $config.setSysAdminCapability | default false }}
@@ -131,19 +132,15 @@ spec:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
+            {{- $nodeTypes := list "CloudEphemeral" "CloudPermanent" "CloudStatic" }}
+            {{- if $forceCsiNodeAndStaticNodesDepoloy }}
+            {{- $nodeTypes = append $nodeTypes "Static" }}
+            {{- end }}
+            {{- $nodeTypeExpression := dict "operator" "In" "key" "node.deckhouse.io/type" "values" $nodeTypes }}
+            {{- range $term := prepend (default (list) $additionalNodeSelectorTermsOr) (default (list) $additionalNodeSelectorTerms) }}
             - matchExpressions:
-              - operator: In
-                key: node.deckhouse.io/type
-                values:
-                - CloudEphemeral
-                - CloudPermanent
-                - CloudStatic
-                {{- if $forceCsiNodeAndStaticNodesDepoloy }}
-                - Static
-                {{- end }}
-              {{- if $additionalNodeSelectorTerms }}
-              {{- $additionalNodeSelectorTerms | toYaml | nindent 14 }}
-              {{- end }}
+              {{- prepend (default (list) $term) $nodeTypeExpression | toYaml | nindent 14 }}
+            {{- end }}
       {{- end }}
       imagePullSecrets:
       - name: deckhouse-registry
