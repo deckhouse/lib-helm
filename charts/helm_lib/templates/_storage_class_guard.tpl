@@ -1,6 +1,6 @@
 {{- /* Usage: {{ include "helm_lib_storage_class_guard_policy" (list . $config) }}*/ -}}
 {{- /* Generates a ValidatingAdmissionPolicy and binding protecting module StorageClasses from direct modifications except annotations and managedFields. Requires Kubernetes 1.30 or newer (admissionregistration.k8s.io/v1); the module must declare it in module.yaml requirements.*/ -}}
-{{- /* $config: provisioners (required non-empty list), classKind (required string), serviceAccounts (list, default ["controller"]), namespace (string, default "d8-<chart>"), additionalUsernames (list, default []). The Deckhouse SA system:serviceaccount:d8-system:deckhouse is always exempt; an empty serviceAccounts list disables only module SA exemptions.*/ -}}
+{{- /* $config: provisioners (required non-empty list), classKind (required string), serviceAccounts (list, default ["controller"]), namespace (string, default "d8-<chart>"), additionalUsernames (list, default []). The Deckhouse SA system:serviceaccount:d8-system:deckhouse and the dhctl username are always exempt; an empty serviceAccounts list disables only module SA exemptions.*/ -}}
 {{- /* message: optional non-empty plain string with {name}, {provisioner}, {classKind}, and {module} placeholders. Defaults to the HPE-style denial text. The module is .Chart.Name; name and provisioner come from object (oldObject on DELETE). Literal text is escaped for CEL; unknown placeholders stay literal.*/ -}}
 {{- define "helm_lib_storage_class_guard_policy" }}
   {{- $context := index . 0 }} {{- /* Template context with .Values, .Chart, etc*/ -}}
@@ -46,7 +46,7 @@
       {{- end }}
     {{- end }}
   {{- end }}
-  {{- $usernames := concat (list "system:serviceaccount:d8-system:deckhouse") $additionalUsernames }}
+  {{- $usernames := uniq (concat (list "system:serviceaccount:d8-system:deckhouse" "dhctl") $additionalUsernames) }}
   {{- range $serviceAccount := $serviceAccounts }}
     {{- $usernames = append $usernames (printf "system:serviceaccount:%s:%s" $namespace $serviceAccount) }}
   {{- end }}

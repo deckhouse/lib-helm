@@ -72,7 +72,7 @@ tests:
         documentIndex: 0
       - equal:
           path: spec.matchConditions[1].expression
-          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","system:serviceaccount:d8-test-module:controller"])'
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","dhctl","system:serviceaccount:d8-test-module:controller"])'
         documentIndex: 0
       - equal:
           path: spec.validations[0].reason
@@ -130,13 +130,13 @@ tests:
     asserts:
       - equal:
           path: spec.matchConditions[1].expression
-          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","operator","system:serviceaccount:custom:one","system:serviceaccount:custom:two"])'
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","dhctl","operator","system:serviceaccount:custom:one","system:serviceaccount:custom:two"])'
         documentIndex: 0
       - matchRegex:
           path: spec.matchConditions[0].expression
           pattern: first.example.com.*second.example.com
         documentIndex: 0
-  - it: always exempts Deckhouse even with empty user lists
+  - it: always exempts Deckhouse and dhctl even with empty user lists
     set:
       _testvalues:
         provisioners:
@@ -147,7 +147,20 @@ tests:
     asserts:
       - equal:
           path: spec.matchConditions[1].expression
-          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse"])'
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","dhctl"])'
+        documentIndex: 0
+  - it: does not duplicate dhctl when additionalUsernames also lists it
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+        additionalUsernames:
+          - dhctl
+    asserts:
+      - equal:
+          path: spec.matchConditions[1].expression
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","dhctl","system:serviceaccount:d8-test-module:controller"])'
         documentIndex: 0
   - it: requires provisioners
     set:
@@ -295,6 +308,17 @@ tests:
           path: spec.validations[0].messageExpression
           value: '"" + "Class\"\\{name}" + " " + (object != null ? object.metadata.name : oldObject.metadata.name) + ""'
         documentIndex: 0
+  - it: exempts dhctl by default
+    set:
+      _testvalues:
+        provisioners:
+          - csi.hpe.com
+        classKind: HPEStorageClass
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: '"dhctl"'
+        documentIndex: 0
   - it: appends additional usernames while retaining default controller and Deckhouse
     set:
       _testvalues:
@@ -307,7 +331,7 @@ tests:
     asserts:
       - equal:
           path: spec.matchConditions[1].expression
-          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","alice","system:serviceaccount:custom:operator","system:serviceaccount:d8-test-module:controller"])'
+          value: '!(request.userInfo.username in ["system:serviceaccount:d8-system:deckhouse","dhctl","alice","system:serviceaccount:custom:operator","system:serviceaccount:d8-test-module:controller"])'
         documentIndex: 0
   - it: rejects non-string namespace False
     set:
