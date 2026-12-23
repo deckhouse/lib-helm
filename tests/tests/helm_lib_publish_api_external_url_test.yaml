@@ -1,0 +1,41 @@
+suite: helm_lib_publish_api_external_url_test definition
+templates:
+  - helm_lib_publish_api_external_url.yaml
+tests:
+  - it: preserves the published URL including the port without requiring a domain template
+    set:
+      global.discovery.publishAPI.externalURL: https://api.example.org:6443
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org:6443
+
+  - it: uses the published scheme and host instead of the module defaults
+    set:
+      global.discovery.publishAPI.externalURL: http://lb.example.org:8080
+      global.discovery.publishAPI.host: api.example.org
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: http://lb.example.org:8080
+
+  - it: renders the API domain when publishAPI is missing
+    set:
+      global.discovery: {}
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: 'cluster-%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: https://cluster-api.example.org
+
+  - it: falls back to HTTP when discovery is missing and HTTPS is disabled
+    set:
+      global.modules.https.mode: Disabled
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: http://api.example.org
