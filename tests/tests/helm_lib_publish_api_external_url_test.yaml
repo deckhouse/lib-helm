@@ -21,6 +21,16 @@ tests:
           path: url
           value: http://lb.example.org:8080
 
+  - it: falls back when externalURL is empty
+    set:
+      global.discovery.publishAPI.externalURL: ""
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org
+
   - it: renders the API domain when publishAPI is missing
     set:
       global.discovery: {}
