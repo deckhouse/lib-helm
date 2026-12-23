@@ -49,6 +49,7 @@
 | [helm_lib_internal_csi_storage_foundation_source](#helm_lib_internal_csi_storage_foundation_source) |
 | [helm_lib_internal_csi_storage_foundation_registry_dockercfg](#helm_lib_internal_csi_storage_foundation_registry_dockercfg) |
 | [helm_lib_internal_csi_storage_foundation_registry_secret](#helm_lib_internal_csi_storage_foundation_registry_secret) |
+| [helm_lib_csi_controller_manifests](#helm_lib_csi_controller_manifests) |
 | **Csi Node** |
 | [helm_lib_csi_node_manifests](#helm_lib_csi_node_manifests) |
 | **Csi Security Policy Exception** |
@@ -750,6 +751,17 @@ list:
 -  Secret name 
 -  Value of the app label 
 -  Base64-encoded docker config 
+
+
+### helm_lib_csi_controller_manifests
+
+ renders the CSI controller Deployment with its VerticalPodAutoscaler, PodDisruptionBudget and SecurityPolicyException 
+ `$config.controllerLivenessProbeCmd` is a command, as a list, that checks the driver from inside the `controller` container. It becomes the exec liveness probe of that container, and the livenessprobe sidecar with its TCP port is not rendered, so `$config.livenessProbePort` is not used. For a driver that has to stay in the host network and must not take a port on the node 
+
+#### Usage
+
+`{{ include "helm_lib_csi_controller_manifests" (list . $config) }} `
+
 
 ## Csi Node
 

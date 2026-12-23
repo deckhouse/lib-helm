@@ -136,6 +136,8 @@ memory: 50Mi
 {{- end }}
 
 {{- /* Usage: {{ include "helm_lib_csi_controller_manifests" (list . $config) }} */ -}}
+{{- /* renders the CSI controller Deployment with its VerticalPodAutoscaler, PodDisruptionBudget and SecurityPolicyException */ -}}
+{{- /* `$config.controllerLivenessProbeCmd` is a command, as a list, that checks the driver from inside the `controller` container. It becomes the exec liveness probe of that container, and the livenessprobe sidecar with its TCP port is not rendered, so `$config.livenessProbePort` is not used. For a driver that has to stay in the host network and must not take a port on the node */ -}}
 {{- define "helm_lib_csi_controller_manifests" }}
   {{- $context := index . 0 }}
 
@@ -181,6 +183,7 @@ memory: 50Mi
     {{- $csiControllerHostPID = toString $config.csiControllerHostPID }}
   {{- end }}
   {{- $livenessProbePort := $config.livenessProbePort | default 9808 }}
+  {{- $controllerLivenessProbeCmd := $config.controllerLivenessProbeCmd }}
   {{- $livenessProbeTimeoutSeconds := $config.livenessProbeTimeoutSeconds | default 5 }}
   {{- $livenessProbeInitialDelaySeconds := $config.livenessProbeInitialDelaySeconds | default 5 }}
   {{- $initContainers := $config.initContainers }}
@@ -270,12 +273,14 @@ spec:
         cpu: 50m
         memory: 128Mi
     {{- end }}
+    {{- if not $controllerLivenessProbeCmd }}
     - containerName: "livenessprobe"
       minAllowed:
         {{- include "livenessprobe_resources" $context | nindent 8 }}
       maxAllowed:
         cpu: 25m
         memory: 64Mi
+    {{- end }}
     - containerName: "controller"
       minAllowed:
         {{- include "controller_resources" $context | nindent 8 }}
@@ -544,6 +549,7 @@ spec:
               {{- include "helm_lib_module_ephemeral_storage_logs_with_extra" 10 | nindent 12 }}
             {{- include "snapshotter_resources" $context | nindent 12 }}
             {{- end }}
+      {{- if not $controllerLivenessProbeCmd }}
       - name: livenessprobe
         {{- include "helm_lib_module_container_security_context_pss_restricted_flexible" (dict "ro" true "seccompProfile" true) | nindent 8 }}
         image: {{ $livenessprobeImage | quote }}
@@ -576,6 +582,7 @@ spec:
           requests:
             {{- include "helm_lib_module_ephemeral_storage_logs_with_extra" 10 | nindent 12 }}
             {{- include "livenessprobe_resources" $context | nindent 12 }}
+      {{- end }}
       - name: controller
 {{- if $forceCsiControllerPrivilegedContainer }}
         {{- include "helm_lib_module_container_security_context_escalated_sys_admin_privileged" . | nindent 8 }}
@@ -592,9 +599,15 @@ spec:
         {{- $additionalControllerEnvs | toYaml | nindent 8 }}
     {{- end }}
         livenessProbe:
+    {{- if $controllerLivenessProbeCmd }}
+          exec:
+            command:
+            {{- $controllerLivenessProbeCmd | toYaml | nindent 12 }}
+    {{- else }}
           httpGet:
             path: /healthz
             port: {{ $livenessProbePort }}
+    {{- end }}
           initialDelaySeconds: {{ $livenessProbeInitialDelaySeconds }}
           timeoutSeconds: {{ $livenessProbeTimeoutSeconds }}
 

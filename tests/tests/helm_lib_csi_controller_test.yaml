@@ -769,3 +769,92 @@ tests:
         documentSelector:
           path: kind
           value: Deployment
+
+  - it: probes the controller over the livenessprobe sidecar by default
+
+    set:
+      global:
+        enabledModules: ["vertical-pod-autoscaler-crd"]
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiExternalAttacher125: csiControllerAttacher125
+              csiExternalProvisioner125: csiControllerProvisioner125
+              csiExternalResizer125: csiControllerResizer125
+              csiExternalSnapshotter125: csiControllerSnapshotter125
+              csiLivenessprobe125: csiLivenessProbe125
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        livenessProbePort: 4229
+
+    asserts:
+      - contains:
+          path: spec.template.spec.containers
+          any: true
+          content:
+            name: livenessprobe
+        documentSelector: {path: kind, value: Deployment}
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "controller")].livenessProbe.httpGet
+          value: {path: /healthz, port: 4229}
+        documentSelector: {path: kind, value: Deployment}
+      - contains:
+          path: spec.resourcePolicy.containerPolicies
+          any: true
+          content:
+            containerName: livenessprobe
+        documentSelector: {path: kind, value: VerticalPodAutoscaler}
+
+  - it: replaces the livenessprobe sidecar and its port with an exec probe of the controller
+
+    set:
+      global:
+        enabledModules: ["vertical-pod-autoscaler-crd"]
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiExternalAttacher125: csiControllerAttacher125
+              csiExternalProvisioner125: csiControllerProvisioner125
+              csiExternalResizer125: csiControllerResizer125
+              csiExternalSnapshotter125: csiControllerSnapshotter125
+              csiLivenessprobe125: csiLivenessProbe125
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        controllerImage: controllerImage
+        livenessProbePort: 4229
+        controllerLivenessProbeCmd: ["/csi-probe", "--timeout=4s"]
+
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers
+          any: true
+          content:
+            name: livenessprobe
+        documentSelector: {path: kind, value: Deployment}
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "controller")].livenessProbe
+          value:
+            exec:
+              command: ["/csi-probe", "--timeout=4s"]
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+        documentSelector: {path: kind, value: Deployment}
+      - notContains:
+          path: spec.resourcePolicy.containerPolicies
+          any: true
+          content:
+            containerName: livenessprobe
+        documentSelector: {path: kind, value: VerticalPodAutoscaler}
