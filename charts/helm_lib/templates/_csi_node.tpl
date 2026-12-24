@@ -47,10 +47,10 @@ memory: 25Mi
   {{- $securityPolicyExceptionEnabled := $config.securityPolicyExceptionEnabled | default false }}
   {{- $kubernetesSemVer := semver $context.Values.global.discovery.kubernetesVersion }}
   {{- $driverRegistrarImage := include "helm_lib_csi_image_with_common_fallback" (list $context "csiNodeDriverRegistrar" $kubernetesSemVer) }}
-  {{- $drProxyImage := "" }}
+  {{- $replicatorImage := "" }}
   {{- if $context.Values.global.enabledModules | has "storage-foundation" }}
     {{- if hasKey (index $context.Values.global.modulesImages.digests "storageFoundation" | default dict) "dr" }}
-      {{- $drProxyImage = include "helm_lib_csi_image_with_common_fallback" (list $context "dr" $kubernetesSemVer) }}
+      {{- $replicatorImage = include "helm_lib_csi_image_with_common_fallback" (list $context "dr" $kubernetesSemVer) }}
     {{- end }}
   {{- end }}
   {{- if $driverRegistrarImage }}
@@ -170,8 +170,8 @@ spec:
         - name: CSI_ENDPOINT
           value: "/csi/csi.sock"
         - name: DRIVER_REG_SOCK_PATH
-        {{- if $drProxyImage }}
-          value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/dr-proxy.sock"
+        {{- if $replicatorImage }}
+          value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/replicator.sock"
         {{- else }}
           value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/csi.sock"
         {{- end }}
@@ -277,8 +277,8 @@ spec:
           requests:
             {{- include "helm_lib_module_ephemeral_storage_logs_with_extra" 10 | nindent 12 }}
             {{- include "node_resources" $context | nindent 12 }}
-      {{- if $drProxyImage }}
-      - name: dr-proxy
+      {{- if $replicatorImage }}
+      - name: replicator
         securityContext:
           privileged: true
           allowPrivilegeEscalation: true
@@ -287,11 +287,16 @@ spec:
           runAsNonRoot: false
           seccompProfile:
             type: RuntimeDefault
-        image: {{ $drProxyImage | quote }}
-        command: ["/dr-agent"]
+          capabilities:
+            drop:
+              - ALL
+            add:
+              - SYS_ADMIN
+        image: {{ $replicatorImage | quote }}
+        command: ["/replication-agent"]
         args:
         - "proxy"
-        - "--listen=/csi/dr-proxy.sock"
+        - "--listen=/csi/replicator.sock"
         - "--driver=/csi/csi.sock"
         volumeMounts:
         - name: plugin-dir
@@ -301,8 +306,8 @@ spec:
           mountPropagation: "Bidirectional"
         - name: device-dir
           mountPath: /dev
-        - name: dr-run
-          mountPath: /run/storage-foundation/dr
+        - name: replication-run
+          mountPath: /run/storage-foundation/replication
         resources:
           requests:
             {{- include "helm_lib_module_ephemeral_storage_only_logs" 10 | nindent 12 }}
@@ -344,10 +349,10 @@ spec:
         hostPath:
           path: /dev
           type: Directory
-      {{- if $drProxyImage }}
-      - name: dr-run
+      {{- if $replicatorImage }}
+      - name: replication-run
         hostPath:
-          path: /run/storage-foundation/dr
+          path: /run/storage-foundation/replication
           type: DirectoryOrCreate
       {{- end }}
 
@@ -358,7 +363,7 @@ spec:
 {{- if and $securityPolicyExceptionEnabled ($context.Values.global.enabledModules | has "admission-policy-engine-crd") }}
 {{- $relaxations := include "helm_lib_csi_spe_container_relaxations" (list (concat ($additionalContainers | default list) ($initContainers | default list)) (eq $csiNodeHostNetwork "true")) | fromYaml }}
 {{- $capabilityValues := $relaxations.capabilityValues }}
-{{- if $setSysAdminCapability }}
+{{- if or $setSysAdminCapability $replicatorImage }}
   {{- $capabilityValues = prepend $capabilityValues "SYS_ADMIN" | uniq }}
 {{- end }}
 ---
@@ -405,6 +410,9 @@ spec:
         {{- if $setSysAdminCapability }}
           Allow SYS_ADMIN capability for CSI Node Driver.
           The CSI Node Driver requires SYS_ADMIN capability to perform privileged filesystem operations such as mounting, unmounting, and managing block devices on the host.
+        {{- end }}
+        {{- if $replicatorImage }}
+          The replicator requires SYS_ADMIN to bind-mount and unmount DRBD devices for kubelet.
         {{- end }}
         {{- if $relaxations.capabilities }}
           Allow the capabilities added by the {{ $relaxations.capabilities | join ", " }} container(s) of the CSI Node: {{ $relaxations.capabilityValues | join ", " }}.
@@ -471,13 +479,13 @@ spec:
             description: |
               Allow access to host device directory.
               CSI Node Driver requires access to /dev to manage block devices and perform disk operations for persistent volumes.
-    {{- if $drProxyImage }}
-        - path: /run/storage-foundation/dr
+    {{- if $replicatorImage }}
+        - path: /run/storage-foundation/replication
           readOnly: false
           metadata:
             description: |
-              Allow access to the directory of the storage-foundation DR agent.
-              The DR proxy calls the agent through its socket and reads the markers of the replicated volumes there.
+              Allow access to the directory of the storage-foundation replication agent.
+              The replicator calls the agent through its socket and reads the markers of the replicated volumes there.
     {{- end }}
     {{- if $additionalNodeVolumes }}
       {{- range $volume := $additionalNodeVolumes }}

@@ -286,6 +286,38 @@ tests:
           path: spec.securityContext.privileged.allowedValue
           value: true
 
+  - it: renders SecurityPolicyException with SYS_ADMIN for the replicator alone
+    set:
+      global:
+        modules:
+          placement: {}
+        enabledModules:
+          - admission-policy-engine-crd
+          - storage-foundation
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            storageFoundation:
+              csiNodeDriverRegistrar: registrarDigest
+              dr: drDigest
+        discovery:
+          kubernetesVersion: "1.25"
+          d8SpecificNodeCountByRole: {}
+      _testvalues:
+        nodeImage: nodeImage
+        driverFQDN: test.csi.example.com
+        securityPolicyExceptionEnabled: true
+        setSysAdminCapability: false
+        forceCsiNodeAndStaticNodesDepoloy: true
+    documentSelector:
+      path: kind
+      value: SecurityPolicyException
+    asserts:
+      - equal:
+          path: spec.securityContext.capabilities.allowedValues.add
+          value: [SYS_ADMIN]
+
   - it: renders SecurityPolicyException without SYS_ADMIN capability when not set
     set:
       global:

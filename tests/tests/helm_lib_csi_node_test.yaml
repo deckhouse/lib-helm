@@ -452,7 +452,7 @@ tests:
             name: DRIVER_REG_SOCK_PATH
             value: /var/lib/kubelet/csi-plugins/driverFQDN/csi.sock
 
-  - it: puts the storage-foundation DR proxy in front of the node plugin when the module ships it
+  - it: puts the storage-foundation replicator in front of the node plugin when the module ships it
     set:
       global:
         enabledModules:
@@ -480,7 +480,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: DRIVER_REG_SOCK_PATH
-            value: /var/lib/kubelet/csi-plugins/driverFQDN/dr-proxy.sock
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/replicator.sock
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -488,22 +488,27 @@ tests:
             value: /csi/csi.sock
       - equal:
           path: spec.template.spec.containers[2].name
-          value: dr-proxy
+          value: replicator
+      - equal:
+          path: spec.template.spec.containers[2].securityContext.capabilities
+          value:
+            drop: [ALL]
+            add: [SYS_ADMIN]
       - equal:
           path: spec.template.spec.containers[2].image
           value: deckhouse.io/deckhouse/ce/modules/storage-foundation@drDigest
       - equal:
           path: spec.template.spec.containers[2].args
-          value: ["proxy", "--listen=/csi/dr-proxy.sock", "--driver=/csi/csi.sock"]
+          value: ["proxy", "--listen=/csi/replicator.sock", "--driver=/csi/csi.sock"]
       - contains:
           path: spec.template.spec.volumes
           content:
-            name: dr-run
+            name: replication-run
             hostPath:
-              path: /run/storage-foundation/dr
+              path: /run/storage-foundation/replication
               type: DirectoryOrCreate
 
-  - it: leaves the node plugin as is with a storage-foundation that ships no DR proxy
+  - it: leaves the node plugin as is with a storage-foundation that ships no replicator
     set:
       global:
         enabledModules:
