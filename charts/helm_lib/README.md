@@ -171,6 +171,8 @@
 | [helm_lib_pdb_daemonset](#helm_lib_pdb_daemonset) |
 | **Priority Class** |
 | [helm_lib_priority_class](#helm_lib_priority_class) |
+| **Publish Api External Url** |
+| [helm_lib_publish_api_external_url](#helm_lib_publish_api_external_url) |
 | **Resources Management** |
 | [helm_lib_resources_management_pod_resources](#helm_lib_resources_management_pod_resources) |
 | [helm_lib_resources_management_original_pod_resources](#helm_lib_resources_management_original_pod_resources) |
@@ -2003,6 +2005,22 @@ list:
 list:
 -  Template context with .Values, .Chart, etc 
 -  Priority class name 
+
+## Publish Api External Url
+
+### helm_lib_publish_api_external_url
+
+Returns the external Kubernetes API URL from `global.discovery.publishAPI.externalURL`, including the configured scheme and port.
+If the URL is missing or empty, uses `global.modules.https.mode` and the public domain for `api` for compatibility with DKP before 1.79.
+Returns an empty string if neither the URL nor `global.modules.publicDomainTemplate` is set. A non-empty result does not imply API publishing is enabled.
+
+#### Usage
+
+`{{ include "helm_lib_publish_api_external_url" . }} `
+
+#### Arguments
+
+- Template context with `.Values` and `.Chart`.
 
 ## Resources Management
 

@@ -1,0 +1,87 @@
+suite: helm_lib_publish_api_external_url_test definition
+templates:
+  - helm_lib_publish_api_external_url.yaml
+tests:
+  - it: preserves the published URL including the port without requiring a domain template
+    set:
+      global.discovery.publishAPI.externalURL: https://api.example.org:6443
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org:6443
+
+  - it: uses the published scheme and host instead of the module defaults
+    set:
+      global.discovery.publishAPI.externalURL: http://lb.example.org:8080
+      global.discovery.publishAPI.host: api.example.org
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: http://lb.example.org:8080
+
+  - it: uses global HTTP even when the calling module has a custom certificate
+    set:
+      global.modules.https.mode: Disabled
+      global.modules.publicDomainTemplate: '%s.example.org'
+      testModule.https.mode: CustomCertificate
+    asserts:
+      - equal:
+          path: url
+          value: http://api.example.org
+
+  - it: uses global HTTPS even when the calling module disables HTTPS
+    set:
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+      testModule.https.mode: Disabled
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org
+
+  - it: returns an empty string when neither the URL nor the domain template is set
+    set:
+      global.modules.https.mode: Disabled
+    asserts:
+      - equal:
+          path: url
+          value: ""
+
+  - it: returns an empty string when the domain template is empty
+    set:
+      global.modules.publicDomainTemplate: ""
+    asserts:
+      - equal:
+          path: url
+          value: ""
+
+  - it: falls back when externalURL is empty
+    set:
+      global.discovery.publishAPI.externalURL: ""
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org
+
+  - it: renders the API domain when publishAPI is missing
+    set:
+      global.discovery: {}
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: 'cluster-%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: https://cluster-api.example.org
+
+  - it: falls back to HTTP when discovery is missing and HTTPS is disabled
+    set:
+      global.modules.https.mode: Disabled
+      global.modules.publicDomainTemplate: '%s.example.org'
+    asserts:
+      - equal:
+          path: url
+          value: http://api.example.org

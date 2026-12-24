@@ -1,0 +1,1 @@
+url: {{ include "helm_lib_publish_api_external_url" . | quote }}
