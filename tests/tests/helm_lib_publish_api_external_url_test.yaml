@@ -21,6 +21,42 @@ tests:
           path: url
           value: http://lb.example.org:8080
 
+  - it: uses global HTTP even when the calling module has a custom certificate
+    set:
+      global.modules.https.mode: Disabled
+      global.modules.publicDomainTemplate: '%s.example.org'
+      testModule.https.mode: CustomCertificate
+    asserts:
+      - equal:
+          path: url
+          value: http://api.example.org
+
+  - it: uses global HTTPS even when the calling module disables HTTPS
+    set:
+      global.modules.https.mode: CertManager
+      global.modules.publicDomainTemplate: '%s.example.org'
+      testModule.https.mode: Disabled
+    asserts:
+      - equal:
+          path: url
+          value: https://api.example.org
+
+  - it: returns an empty string when neither the URL nor the domain template is set
+    set:
+      global.modules.https.mode: Disabled
+    asserts:
+      - equal:
+          path: url
+          value: ""
+
+  - it: returns an empty string when the domain template is empty
+    set:
+      global.modules.publicDomainTemplate: ""
+    asserts:
+      - equal:
+          path: url
+          value: ""
+
   - it: falls back when externalURL is empty
     set:
       global.discovery.publishAPI.externalURL: ""

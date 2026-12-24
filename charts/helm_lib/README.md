@@ -2011,8 +2011,8 @@ list:
 ### helm_lib_publish_api_external_url
 
 Returns the external Kubernetes API URL from `global.discovery.publishAPI.externalURL`, including the configured scheme and port.
-For compatibility with DKP before 1.79, a missing or empty URL falls back to the module URI scheme and the public domain for `api`.
-The helper returns a URL even when API publishing is disabled.
+If the URL is missing or empty, uses `global.modules.https.mode` and the public domain for `api` for compatibility with DKP before 1.79.
+Returns an empty string if neither the URL nor `global.modules.publicDomainTemplate` is set. A non-empty result does not imply API publishing is enabled.
 
 #### Usage
 
