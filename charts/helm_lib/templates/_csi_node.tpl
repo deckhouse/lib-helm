@@ -13,6 +13,7 @@ memory: 25Mi
 {{- /* node-driver-registrar listens on no TCP port. With storage-foundation enabled, which then supplies the registrar image, it gets exec startup and liveness probes that run it with `--mode=kubelet-registration-probe` and `REGISTRATION_PROBE_DRIVER_NAME` set to `$config.driverFQDN`, which must be the name the driver reports; `$config.additionalNodeLivenessProbesCmd` replaces them with an exec liveness probe of its own */ -}}
 {{- /* the registrar image of storage-foundation with its registration probe patch fails these probes when the registration socket of the driver is gone from the kubelet plugin registry or does not answer; an earlier storage-foundation image passes them, as the mode has been a no-op upstream since v2.9.0. The common module image gets no probe: upstream will drop the mode in its next major release */ -}}
 {{- /* `$config.livenessProbePort` and `$config.startupProbeFailureThreshold` are no longer used: a caller that still sets them renders without error, and no port, `--http-endpoint` or `httpGet` probe is added */ -}}
+{{- /* `$config.enableReplicationProxy` puts the `replicator` container, the CSI proxy of storage-foundation, between kubelet and the driver. It has no effect when storage-foundation is disabled or ships no `dr` image. The container goes first, so that kubelet starts it before the registrar hands its socket over. Its exec liveness probe runs `/replication-agent proxy-probe`, which the `dr` image must support, and checks the proxy only: an outage of the driver does not restart the proxy */ -}}
 {{- define "helm_lib_csi_node_manifests" }}
   {{- $context := index . 0 }}
 
@@ -55,11 +56,10 @@ memory: 25Mi
   {{- $sfRegistrySecretName := printf "%s-storage-foundation-registry" $fullname }}
   {{- $driverRegistrarImage := include "helm_lib_csi_image_with_common_fallback" (list $context "csiNodeDriverRegistrar" $kubernetesSemVer) }}
   {{- $replicatorImage := "" }}
-  {{- if and ($config.enableReplicationProxy | default false) (has "storage-foundation" $context.Values.global.enabledModules) }}
-    {{- if hasKey (index $context.Values.global.modulesImages.digests "storageFoundation" | default dict) "dr" }}
-      {{- $replicatorImage = include "helm_lib_csi_image_with_common_fallback" (list $context "dr" $kubernetesSemVer) }}
-    {{- end }}
+  {{- if $config.enableReplicationProxy }}
+    {{- $replicatorImage = include "helm_lib_csi_image_with_common_fallback" (list $context "dr" $kubernetesSemVer) }}
   {{- end }}
+  {{- $kubeletRegistrationPath := printf "/var/lib/kubelet/csi-plugins/%s/%s" $driverFQDN (ternary "replicator.sock" "csi.sock" (not (empty $replicatorImage))) }}
   {{- if $driverRegistrarImage }}
     {{- if or $forceCsiNodeAndStaticNodesDepoloy (include "_helm_lib_cloud_or_hybrid_cluster" $context) }}
       {{- if ($context.Values.global.enabledModules | has "vertical-pod-autoscaler-crd") }}
@@ -165,6 +165,52 @@ spec:
       dnsPolicy: {{ $dnsPolicy | quote }}
       {{- end }}
       containers:
+      {{- if $replicatorImage }}
+      - name: replicator
+        securityContext:
+          privileged: true
+          allowPrivilegeEscalation: true
+          readOnlyRootFilesystem: true
+          runAsUser: 0
+          runAsNonRoot: false
+          seccompProfile:
+            type: RuntimeDefault
+          capabilities:
+            drop:
+              - ALL
+            add:
+              - SYS_ADMIN
+        image: {{ $replicatorImage | quote }}
+        command: ["/replication-agent"]
+        args:
+        - "proxy"
+        - "--listen=/csi/replicator.sock"
+        - "--driver=/csi/csi.sock"
+        livenessProbe:
+          exec:
+            command:
+            - "/replication-agent"
+            - "proxy-probe"
+            - "--socket=/csi/replicator.sock"
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: plugin-dir
+          mountPath: /csi
+        - name: kubelet-dir
+          mountPath: /var/lib/kubelet
+          mountPropagation: "Bidirectional"
+        - name: device-dir
+          mountPath: /dev
+        - name: replication-run
+          mountPath: /run/storage-foundation/replication
+        resources:
+          requests:
+            {{- include "helm_lib_module_ephemeral_storage_only_logs" 10 | nindent 12 }}
+            cpu: 10m
+            memory: 20Mi
+      {{- end }}
       - name: node-driver-registrar
         {{- include "helm_lib_module_container_security_context_pss_restricted_flexible" (dict "ro" true "seccompProfile" true "uid" "0" "runAsNonRoot" false) | nindent 8 }}
         image: {{ $driverRegistrarImage | quote }}
@@ -176,11 +222,7 @@ spec:
         - name: CSI_ENDPOINT
           value: "/csi/csi.sock"
         - name: DRIVER_REG_SOCK_PATH
-        {{- if $replicatorImage }}
-          value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/replicator.sock"
-        {{- else }}
-          value: "/var/lib/kubelet/csi-plugins/{{ $driverFQDN }}/csi.sock"
-        {{- end }}
+          value: {{ $kubeletRegistrationPath | quote }}
         {{- if $registrationProbe }}
         - name: REGISTRATION_PROBE_DRIVER_NAME
           value: {{ $driverFQDN | quote }}
@@ -200,7 +242,7 @@ spec:
             command:
         {{- $additionalNodeLivenessProbesCmd | toYaml | nindent 12 }}
       {{- else if $registrationProbe }}
-        {{- $registrationProbeCmd := list "/csi-node-driver-registrar" (printf "--kubelet-registration-path=/var/lib/kubelet/csi-plugins/%s/csi.sock" $driverFQDN) "--mode=kubelet-registration-probe" }}
+        {{- $registrationProbeCmd := list "/csi-node-driver-registrar" (printf "--kubelet-registration-path=%s" $kubeletRegistrationPath) "--mode=kubelet-registration-probe" }}
         startupProbe:
           exec:
             command:
@@ -271,43 +313,6 @@ spec:
           requests:
             {{- include "helm_lib_module_ephemeral_storage_logs_with_extra" 10 | nindent 12 }}
             {{- include "node_resources" $context | nindent 12 }}
-      {{- if $replicatorImage }}
-      - name: replicator
-        securityContext:
-          privileged: true
-          allowPrivilegeEscalation: true
-          readOnlyRootFilesystem: true
-          runAsUser: 0
-          runAsNonRoot: false
-          seccompProfile:
-            type: RuntimeDefault
-          capabilities:
-            drop:
-              - ALL
-            add:
-              - SYS_ADMIN
-        image: {{ $replicatorImage | quote }}
-        command: ["/replication-agent"]
-        args:
-        - "proxy"
-        - "--listen=/csi/replicator.sock"
-        - "--driver=/csi/csi.sock"
-        volumeMounts:
-        - name: plugin-dir
-          mountPath: /csi
-        - name: kubelet-dir
-          mountPath: /var/lib/kubelet
-          mountPropagation: "Bidirectional"
-        - name: device-dir
-          mountPath: /dev
-        - name: replication-run
-          mountPath: /run/storage-foundation/replication
-        resources:
-          requests:
-            {{- include "helm_lib_module_ephemeral_storage_only_logs" 10 | nindent 12 }}
-            cpu: 10m
-            memory: 20Mi
-      {{- end }}
 
       {{- if $additionalContainers }}
         {{- $additionalContainers | toYaml | nindent 6 }}
