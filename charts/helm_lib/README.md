@@ -773,6 +773,7 @@ list:
  node-driver-registrar listens on no TCP port. With storage-foundation enabled, which then supplies the registrar image, it gets exec startup and liveness probes that run it with `--mode=kubelet-registration-probe` and `REGISTRATION_PROBE_DRIVER_NAME` set to `$config.driverFQDN`, which must be the name the driver reports; `$config.additionalNodeLivenessProbesCmd` replaces them with an exec liveness probe of its own 
  the registrar image of storage-foundation with its registration probe patch fails these probes when the registration socket of the driver is gone from the kubelet plugin registry or does not answer; an earlier storage-foundation image passes them, as the mode has been a no-op upstream since v2.9.0. The common module image gets no probe: upstream will drop the mode in its next major release 
  `$config.livenessProbePort` and `$config.startupProbeFailureThreshold` are no longer used: a caller that still sets them renders without error, and no port, `--http-endpoint` or `httpGet` probe is added 
+ `$config.enableReplicationProxy` puts the `replicator` container, the CSI proxy of storage-foundation, between kubelet and the driver. It has no effect when storage-foundation is disabled or ships no `dr` image. The container goes first, so that kubelet starts it before the registrar hands its socket over. Its exec liveness probe runs `/replication-agent proxy-probe`, which the `dr` image must support, and checks the proxy only: an outage of the driver does not restart the proxy 
 
 #### Usage
 

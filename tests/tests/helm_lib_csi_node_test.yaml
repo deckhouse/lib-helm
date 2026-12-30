@@ -666,3 +666,217 @@ tests:
         documentSelector:
           path: kind
           value: DaemonSet
+
+  - it: registers the socket of the driver
+    set:
+      global:
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiNodeDriverRegistrar125: csiNodeDriverRegistrar125
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DRIVER_REG_SOCK_PATH
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/csi.sock
+
+  - it: leaves the node plugin as is by default even when the replicator is available
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            storageFoundation:
+              csiNodeDriverRegistrar: csiNodeDriverRegistrar
+              dr: drDigest
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DRIVER_REG_SOCK_PATH
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/csi.sock
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "replication-run")]
+
+  - it: leaves the node plugin as is when storage-foundation is disabled
+    set:
+      global:
+        enabledModules: []
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            common:
+              csiNodeDriverRegistrar125: csiNodeDriverRegistrar125
+            storageFoundation:
+              csiNodeDriverRegistrar: csiNodeDriverRegistrar
+              dr: drDigest
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        enableReplicationProxy: true
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DRIVER_REG_SOCK_PATH
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/csi.sock
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "replication-run")]
+
+  - it: puts the storage-foundation replicator in front of the node plugin when the driver opts in
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            storageFoundation:
+              csiNodeDriverRegistrar: csiNodeDriverRegistrar
+              dr: drDigest
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        enableReplicationProxy: true
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: DRIVER_REG_SOCK_PATH
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/replicator.sock
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: CSI_ENDPOINT
+            value: /csi/csi.sock
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: replicator
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: node-driver-registrar
+      - equal:
+          path: spec.template.spec.containers[2].name
+          value: node
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            exec:
+              command: ["/replication-agent", "proxy-probe", "--socket=/csi/replicator.sock"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[1].livenessProbe.exec.command
+          value:
+            - /csi-node-driver-registrar
+            - --kubelet-registration-path=/var/lib/kubelet/csi-plugins/driverFQDN/replicator.sock
+            - --mode=kubelet-registration-probe
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["/replication-agent"]
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities
+          value:
+            drop: [ALL]
+            add: [SYS_ADMIN]
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: deckhouse.io/deckhouse/ce/modules/storage-foundation@drDigest
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["proxy", "--listen=/csi/replicator.sock", "--driver=/csi/csi.sock"]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: replication-run
+            hostPath:
+              path: /run/storage-foundation/replication
+              type: DirectoryOrCreate
+
+  - it: leaves the node plugin as is with a storage-foundation that ships no replicator
+    set:
+      global:
+        enabledModules:
+          - storage-foundation
+        modules:
+          placement: {}
+        modulesImages:
+          registry:
+            base: "deckhouse.io/deckhouse/ce"
+          digests:
+            storageFoundation:
+              csiNodeDriverRegistrar: csiNodeDriverRegistrar
+        discovery:
+          kubernetesVersion: "1.25"
+      _testvalues:
+        enableReplicationProxy: true
+        forceCsiNodeAndStaticNodesDepoloy: true
+        nodeImage: nodeImage
+        driverFQDN: driverFQDN
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DRIVER_REG_SOCK_PATH
+            value: /var/lib/kubelet/csi-plugins/driverFQDN/csi.sock
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "replication-run")]
